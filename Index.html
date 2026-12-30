@@ -1,0 +1,132 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SMARTGATE AI</title>
+<style>
+body{font-family:Arial;background:#edf2f8;margin:0;color:#172033}
+header{background:#102b50;color:white;text-align:center;padding:22px}
+main{max-width:700px;margin:auto;padding:15px}
+.card{background:white;padding:18px;margin:15px 0;border-radius:12px}
+input,select,button{width:100%;padding:12px;margin:7px 0;box-sizing:border-box}
+button{background:#1266d4;color:white;border:0;border-radius:7px;font-weight:bold}
+video{width:100%;background:#111;border-radius:10px}
+.record{padding:10px;border-bottom:1px solid #ddd}
+</style>
+</head>
+<body>
+<header>
+<h1>SMARTGATE AI</h1>
+<p>Intelligent School Attendance System</p>
+</header>
+<main>
+<div class="card">
+<h2>📷 Gate Camera</h2>
+<video id="camera" autoplay playsinline muted></video>
+<button onclick="startCamera()">Start Camera</button>
+<button onclick="stopCamera()">Stop Camera</button>
+<p id="cameraStatus">Camera not started</p>
+</div>
+
+<div class="card">
+<h2>👨‍🎓 Register Student</h2>
+<input id="name" placeholder="Student name">
+<input id="className" placeholder="Student class">
+<button onclick="registerStudent()">Register Student</button>
+</div>
+
+<div class="card">
+<h2>🚪 Attendance</h2>
+<select id="student">
+<option value="">Select student</option>
+</select>
+<button onclick="mark('Entry')">Record Entry</button>
+<button onclick="mark('Exit')">Record Exit</button>
+</div>
+
+<div class="card">
+<h2>📊 Administration Dashboard</h2>
+<p>Students: <b id="total">0</b></p>
+<p>Records: <b id="count">0</b></p>
+<div id="records"></div>
+</div>
+</main>
+
+<script>
+let students=JSON.parse(localStorage.getItem("sg_students")||"[]");
+let records=JSON.parse(localStorage.getItem("sg_records")||"[]");
+let stream=null;
+
+function save(){
+localStorage.setItem("sg_students",JSON.stringify(students));
+localStorage.setItem("sg_records",JSON.stringify(records));
+}
+
+function registerStudent(){
+let name=document.getElementById("name").value.trim();
+let cls=document.getElementById("className").value.trim();
+if(!name||!cls){alert("Enter name and class");return;}
+students.push({id:Date.now(),name,cls});
+save();
+document.getElementById("name").value="";
+document.getElementById("className").value="";
+update();
+}
+
+function update(){
+let select=document.getElementById("student");
+select.innerHTML='<option value="">Select student</option>';
+students.forEach(s=>{
+let o=document.createElement("option");
+o.value=s.id;o.textContent=s.name+" - "+s.cls;
+select.appendChild(o);
+});
+document.getElementById("total").textContent=students.length;
+document.getElementById("count").textContent=records.length;
+let box=document.getElementById("records");
+box.innerHTML="";
+records.forEach(r=>{
+let div=document.createElement("div");
+div.className="record";
+div.textContent=r.name+" | "+r.type+" | "+r.time;
+box.appendChild(div);
+});
+}
+
+function mark(type){
+let id=Number(document.getElementById("student").value);
+let s=students.find(x=>x.id===id);
+if(!s){alert("Select a student");return;}
+records.unshift({
+name:s.name,cls:s.cls,type,
+time:new Date().toLocaleString()
+});
+save();update();
+}
+
+async function startCamera(){
+try{
+stream=await navigator.mediaDevices.getUserMedia({
+video:{facingMode:"environment"},audio:false
+});
+document.getElementById("camera").srcObject=stream;
+document.getElementById("cameraStatus").textContent="Camera running";
+}catch(e){
+document.getElementById("cameraStatus").textContent=
+"Camera error: "+e.name;
+}
+}
+
+function stopCamera(){
+if(stream)stream.getTracks().forEach(t=>t.stop());
+stream=null;
+document.getElementById("camera").srcObject=null;
+document.getElementById("cameraStatus").textContent="Camera stopped";
+}
+
+update();
+</script>
+</body>
+</html>
