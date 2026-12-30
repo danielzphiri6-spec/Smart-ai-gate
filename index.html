@@ -3,130 +3,424 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SMARTGATE AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart AI Gate</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode"></script>
+
 <style>
-body{font-family:Arial;background:#edf2f8;margin:0;color:#172033}
-header{background:#102b50;color:white;text-align:center;padding:22px}
-main{max-width:700px;margin:auto;padding:15px}
-.card{background:white;padding:18px;margin:15px 0;border-radius:12px}
-input,select,button{width:100%;padding:12px;margin:7px 0;box-sizing:border-box}
-button{background:#1266d4;color:white;border:0;border-radius:7px;font-weight:bold}
-video{width:100%;background:#111;border-radius:10px}
-.record{padding:10px;border-bottom:1px solid #ddd}
+body {
+  font-family: Arial, sans-serif;
+  background: #edf2f8;
+  margin: 0;
+  color: #172033;
+}
+header {
+  background: #102b50;
+  color: white;
+  text-align: center;
+  padding: 20px;
+}
+main {
+  max-width: 700px;
+  margin: auto;
+  padding: 12px;
+}
+.card {
+  background: white;
+  padding: 17px;
+  margin: 14px 0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px #0001;
+}
+input, button {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px;
+  margin: 7px 0;
+  border-radius: 7px;
+  font-size: 15px;
+}
+input {
+  border: 1px solid #ccc;
+}
+button {
+  background: #1266d4;
+  color: white;
+  border: 0;
+  font-weight: bold;
+}
+.green { background: #12834b; }
+.red { background: #bd3434; }
+#reader {
+  width: 100%;
+  overflow: hidden;
+}
+#qrDisplay {
+  display: flex;
+  justify-content: center;
+  margin: 15px;
+}
+.record {
+  padding: 12px;
+  border-bottom: 1px solid #ddd;
+}
+small { color: #68758a; }
+a {
+  display: block;
+  text-align: center;
+  background: #12834b;
+  color: white;
+  padding: 13px;
+  border-radius: 7px;
+  text-decoration: none;
+}
 </style>
 </head>
+
 <body>
+
 <header>
-<h1>SMARTGATE AI</h1>
-<p>Intelligent School Attendance System</p>
+<h1>SMART AI GATE</h1>
+<p>School Intelligent Attendance System</p>
+<small>QR Student Identification</small>
 </header>
+
 <main>
+
 <div class="card">
-<h2>📷 Gate Camera</h2>
-<video id="camera" autoplay playsinline muted></video>
-<button onclick="startCamera()">Start Camera</button>
-<button onclick="stopCamera()">Stop Camera</button>
-<p id="cameraStatus">Camera not started</p>
+<h2>📊 Administration Dashboard</h2>
+<p>Registered students: <b id="total">0</b></p>
+<p>Attendance records: <b id="count">0</b></p>
 </div>
 
 <div class="card">
 <h2>👨‍🎓 Register Student</h2>
-<input id="name" placeholder="Student name">
-<input id="className" placeholder="Student class">
+
+<input id="studentName" placeholder="Student full name">
+<input id="studentClass" placeholder="Student class">
+<input id="guardianPhone" placeholder="Guardian WhatsApp number (demo only)">
+
 <button onclick="registerStudent()">Register Student</button>
+
+<p id="registerStatus"></p>
 </div>
 
 <div class="card">
-<h2>🚪 Attendance</h2>
-<select id="student">
-<option value="">Select student</option>
-</select>
-<button onclick="mark('Entry')">Record Entry</button>
-<button onclick="mark('Exit')">Record Exit</button>
+<h2>🎫 Student QR Code</h2>
+<input id="findStudent" placeholder="Enter student name to find QR">
+<button onclick="showQR()">Generate / Show QR</button>
+
+<div id="qrDisplay"></div>
+<p id="qrInfo"></p>
+<button onclick="printQR()">Print QR Code</button>
 </div>
 
 <div class="card">
-<h2>📊 Administration Dashboard</h2>
-<p>Students: <b id="total">0</b></p>
-<p>Records: <b id="count">0</b></p>
+<h2>📷 Gate Camera Scanner</h2>
+
+<div id="reader"></div>
+
+<button class="green" onclick="startScanner()">Start QR Camera</button>
+<button class="red" onclick="stopScanner()">Stop Camera</button>
+
+<p id="cameraStatus">Camera not started</p>
+</div>
+
+<div class="card">
+<h2>📱 Latest Attendance</h2>
+<div id="latest">No attendance recorded.</div>
+<p id="waArea"></p>
+</div>
+
+<div class="card">
+<h2>📚 Attendance History</h2>
 <div id="records"></div>
 </div>
+
+<div class="card">
+<h2>👥 Registered Students</h2>
+<div id="students"></div>
+</div>
+
 </main>
 
 <script>
-let students=JSON.parse(localStorage.getItem("sg_students")||"[]");
-let records=JSON.parse(localStorage.getItem("sg_records")||"[]");
-let stream=null;
+let students = JSON.parse(
+ localStorage.getItem("sgqr_students") || "[]"
+);
 
-function save(){
-localStorage.setItem("sg_students",JSON.stringify(students));
-localStorage.setItem("sg_records",JSON.stringify(records));
+let records = JSON.parse(
+ localStorage.getItem("sgqr_records") || "[]"
+);
+
+let scanner = null;
+let scanning = false;
+let lastScan = "";
+let lastScanTime = 0;
+let latestQR = null;
+
+function save() {
+ localStorage.setItem(
+  "sgqr_students", JSON.stringify(students)
+ );
+ localStorage.setItem(
+  "sgqr_records", JSON.stringify(records)
+ );
 }
 
-function registerStudent(){
-let name=document.getElementById("name").value.trim();
-let cls=document.getElementById("className").value.trim();
-if(!name||!cls){alert("Enter name and class");return;}
-students.push({id:Date.now(),name,cls});
-save();
-document.getElementById("name").value="";
-document.getElementById("className").value="";
-update();
+function registerStudent() {
+ const name = document.getElementById("studentName").value.trim();
+ const cls = document.getElementById("studentClass").value.trim();
+ const phone = document.getElementById("guardianPhone").value.trim();
+
+ if (!name || !cls) {
+  alert("Enter student name and class.");
+  return;
+ }
+
+ const id = "SG-" + Date.now();
+
+ students.push({
+  id: id,
+  name: name,
+  cls: cls,
+  phone: phone
+ });
+
+ save();
+ update();
+
+ document.getElementById("studentName").value = "";
+ document.getElementById("studentClass").value = "";
+ document.getElementById("guardianPhone").value = "";
+
+ document.getElementById("registerStatus").textContent =
+  "Student registered successfully. Student ID: " + id;
+
+ showStudentQR(id);
 }
 
-function update(){
-let select=document.getElementById("student");
-select.innerHTML='<option value="">Select student</option>';
-students.forEach(s=>{
-let o=document.createElement("option");
-o.value=s.id;o.textContent=s.name+" - "+s.cls;
-select.appendChild(o);
-});
-document.getElementById("total").textContent=students.length;
-document.getElementById("count").textContent=records.length;
-let box=document.getElementById("records");
-box.innerHTML="";
-records.forEach(r=>{
-let div=document.createElement("div");
-div.className="record";
-div.textContent=r.name+" | "+r.type+" | "+r.time;
-box.appendChild(div);
-});
+function showStudentQR(id) {
+ const student = students.find(s => s.id === id);
+ if (!student) return;
+
+ latestQR = id;
+
+ document.getElementById("qrDisplay").innerHTML = "";
+ document.getElementById("qrInfo").textContent =
+  student.name + " | " + student.cls + " | " + id;
+
+ new QRCode(document.getElementById("qrDisplay"), {
+  text: id,
+  width: 190,
+  height: 190
+ });
 }
 
-function mark(type){
-let id=Number(document.getElementById("student").value);
-let s=students.find(x=>x.id===id);
-if(!s){alert("Select a student");return;}
-records.unshift({
-name:s.name,cls:s.cls,type,
-time:new Date().toLocaleString()
-});
-save();update();
+function showQR() {
+ const name = document.getElementById("findStudent")
+  .value.trim().toLowerCase();
+
+ const student = students.find(s =>
+  s.name.toLowerCase() === name
+ );
+
+ if (!student) {
+  alert("Student not found.");
+  return;
+ }
+
+ showStudentQR(student.id);
 }
 
-async function startCamera(){
-try{
-stream=await navigator.mediaDevices.getUserMedia({
-video:{facingMode:"environment"},audio:false
-});
-document.getElementById("camera").srcObject=stream;
-document.getElementById("cameraStatus").textContent="Camera running";
-}catch(e){
-document.getElementById("cameraStatus").textContent=
-"Camera error: "+e.name;
-}
+function printQR() {
+ if (!latestQR) {
+  alert("Generate a student QR code first.");
+  return;
+ }
+
+ const student = students.find(s => s.id === latestQR);
+ if (!student) return;
+
+ const canvas = document.querySelector("#qrDisplay canvas");
+ const image = document.querySelector("#qrDisplay img");
+ const source = canvas ? canvas.toDataURL() :
+  (image ? image.src : "");
+
+ if (!source) return;
+
+ const w = window.open("", "_blank");
+ if (!w) {
+  alert("Allow pop-ups to print the QR code.");
+  return;
+ }
+
+ w.document.write(
+  "<h2>SMART AI GATE</h2>" +
+  "<h3>" + student.name + "</h3>" +
+  "<p>" + student.cls + "</p>" +
+  '<img src="' + source + '" width="220">'
+ );
+ w.document.close();
+ w.print();
 }
 
-function stopCamera(){
-if(stream)stream.getTracks().forEach(t=>t.stop());
-stream=null;
-document.getElementById("camera").srcObject=null;
-document.getElementById("cameraStatus").textContent="Camera stopped";
+async function startScanner() {
+ if (scanning) return;
+
+ try {
+  scanner = new Html5Qrcode("reader");
+
+  await scanner.start(
+   { facingMode: "environment" },
+   { fps: 10, qrbox: { width: 230, height: 230 } },
+   code => processQR(code),
+   () => {}
+  );
+
+  scanning = true;
+  document.getElementById("cameraStatus").textContent =
+   "Camera running. Scan a student QR code.";
+
+ } catch (error) {
+  document.getElementById("cameraStatus").textContent =
+   "Camera error: " + error;
+ }
+}
+
+async function stopScanner() {
+ if (!scanner || !scanning) return;
+
+ try {
+  await scanner.stop();
+  scanner.clear();
+  scanner = null;
+  scanning = false;
+
+  document.getElementById("cameraStatus").textContent =
+   "Camera stopped.";
+ } catch (error) {
+  document.getElementById("cameraStatus").textContent =
+   "Could not stop camera.";
+ }
+}
+
+function processQR(code) {
+ const now = Date.now();
+
+ if (code === lastScan && now - lastScanTime < 5000) return;
+
+ lastScan = code;
+ lastScanTime = now;
+
+ const student = students.find(s => s.id === code);
+
+ if (!student) {
+  document.getElementById("cameraStatus").textContent =
+   "Unknown QR code. Student not registered.";
+  return;
+ }
+
+ const previous = records.find(r => r.id === student.id);
+
+ const type = previous && previous.type === "Entry"
+  ? "Exit" : "Entry";
+
+ const record = {
+  id: student.id,
+  name: student.name,
+  cls: student.cls,
+  type: type,
+  time: new Date().toLocaleString()
+ };
+
+ records.unshift(record);
+
+ save();
+ update();
+ showNotification(student, record);
+
+ document.getElementById("cameraStatus").textContent =
+  student.name + " recorded: " + type;
+}
+
+function showNotification(student, record) {
+ document.getElementById("latest").innerHTML =
+  "<b>" + student.name + "</b><br>" +
+  "Class: " + student.cls + "<br>" +
+  "Status: " + record.type + "<br>" +
+  "Time: " + record.time;
+
+ const area = document.getElementById("waArea");
+
+ if (!student.phone) {
+  area.textContent = "No guardian number registered.";
+  return;
+ }
+
+ const message =
+  "SMART AI GATE ATTENDANCE ALERT\n\n" +
+  "Student: " + student.name + "\n" +
+  "Class: " + student.cls + "\n" +
+  "Status: " + record.type + "\n" +
+  "Time: " + record.time + "\n\n" +
+  "Thank you.";
+
+ let phone = student.phone.replace(/\D/g, "");
+
+ if (phone.startsWith("0")) {
+  phone = "260" + phone.substring(1);
+ }
+
+ if (!phone.startsWith("260") && phone.length === 9) {
+  phone = "260" + phone;
+ }
+
+ area.innerHTML = "";
+
+ const link = document.createElement("a");
+ link.href = "https://wa.me/" + phone +
+  "?text=" + encodeURIComponent(message);
+ link.target = "_blank";
+ link.rel = "noopener";
+ link.textContent = "Open WhatsApp notification";
+
+ area.appendChild(link);
+}
+
+function update() {
+ document.getElementById("total").textContent =
+  students.length;
+
+ document.getElementById("count").textContent =
+  records.length;
+
+ const studentBox = document.getElementById("students");
+ studentBox.innerHTML = "";
+
+ students.forEach(s => {
+  const div = document.createElement("div");
+  div.className = "record";
+  div.textContent = s.name + " | " + s.cls + " | " + s.id;
+  studentBox.appendChild(div);
+ });
+
+ const recordBox = document.getElementById("records");
+ recordBox.innerHTML = "";
+
+ records.slice(0, 50).forEach(r => {
+  const div = document.createElement("div");
+  div.className = "record";
+  div.textContent =
+   r.name + " | " + r.type + " | " + r.time;
+  recordBox.appendChild(div);
+ });
 }
 
 update();
 </script>
+
 </body>
 </html>
